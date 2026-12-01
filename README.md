@@ -51,7 +51,13 @@
     - [14.1 Pre-Release Checklist (สำคัญมากสำหรับ `freeRASP` & Crashlytics)](#141-pre-release-checklist-สำคัญมากสำหรับ-freerasp--crashlytics)
     - [14.2 Build & Release ขึ้น Google Play Store (Android)](#142-build--release-ขึ้น-google-play-store-android)
     - [14.3 Build & Release ขึ้น Apple App Store / TestFlight (iOS)](#143-build--release-ขึ้น-apple-app-store--testflight-ios)
-15. [คำสั่งแก้ปัญหาที่พบบ่อย (Troubleshooting)](#15-คำสั่งแก้ปัญหาที่พบบ่อย-troubleshooting)
+14. [ขั้นตอน Build Release และปล่อยทดสอบ / ขึ้น Store (Firebase App Distribution, Google Play & App Store)](#14-ขั้นตอน-build-release-และปล่อยทดสอบ--ขึ้น-store-firebase-app-distribution-google-play--app-store)
+    - [14.1 ปล่อยทดสอบ Non-Prod (`dev` / `sit` / `uat`) ผ่าน Firebase App Distribution](#141-ปล่อยทดสอบ-non-prod-dev--sit--uat-ผ่าน-firebase-app-distribution)
+    - [14.2 Pre-Release Checklist สำหรับขึ้น Store (`prod` — สำคัญมากสำหรับ `freeRASP` & Crashlytics)](#142-pre-release-checklist-สำหรับขึ้น-store-prod--สำคัญมากสำหรับ-freerasp--crashlytics)
+    - [14.3 Build & Release ขึ้น Google Play Store (Android)](#143-build--release-ขึ้น-google-play-store-android)
+    - [14.4 Build & Release ขึ้น Apple App Store / TestFlight (iOS)](#144-build--release-ขึ้น-apple-app-store--testflight-ios)
+15. [CI/CD ด้วย Jenkins + Docker + SonarQube](#15-cicd-ด้วย-jenkins--docker--sonarqube)
+16. [คำสั่งแก้ปัญหาที่พบบ่อย (Troubleshooting)](#16-คำสั่งแก้ปัญหาที่พบบ่อย-troubleshooting)
 
 ---
 
@@ -429,8 +435,46 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 ---
 
 ### 14. ขั้นตอน Build Release ขึ้น Store (Android Google Play & iOS App Store)
+### 14. ขั้นตอน Build Release และปล่อยทดสอบ / ขึ้น Store (Firebase App Distribution, Google Play & App Store)
 
 #### 14.1 Pre-Release Checklist (ทำก่อน Build ทุกครั้ง)
+#### 14.1 ปล่อยทดสอบ Non-Prod (`dev` / `sit` / `uat`) ผ่าน Firebase App Distribution
+
+Environment อื่นที่ไม่ใช่ `prod` (`dev`, `diffdev`, `sit`, `diffsit`, `uat`, `diffuat`) **ควรปล่อยให้ทีม QA / Tester ทดสอบผ่าน Firebase App Distribution** แทนการส่งขึ้น Store สาธารณะ:
+
+1. **เตรียมใน Firebase Console**:
+   - เปิดใช้งาน **Release & Monitor → App Distribution** สำหรับแต่ละแอป non-prod (`dev`, `sit`, `uat` ทั้ง Android และ iOS)
+   - สร้างกลุ่ม Tester (เช่น `qa-team`, `internal-testers`) และเพิ่มอีเมลผู้ทดสอบ
+   - **เฉพาะ iOS:** ต้องใช้ **Ad Hoc Provisioning Profile** — ให้ Tester กดรับเชิญจากอีเมล Firebase App Distribution เพื่อลงทะเบียน **UDID** ของเครื่อง iPhone จากนั้นนำ UDID ไปเพิ่มใน Apple Developer Portal → Devices แล้ว regenerate Ad Hoc Provisioning Profile
+2. **Build และอัปโหลดผ่าน Firebase CLI**:
+   - **Android (`.apk`):** *(สามารถอัปโหลด `.aab` ได้เช่นกันหากผูก Firebase กับ Google Play Console แล้ว)*
+     ```bash
+     cd flutter_bloc   # หรือ cd flutter_riverpod
+
+     # เปลี่ยน --flavor เป็น dev / diffdev / sit / diffsit / uat / diffuat ตามต้องการ
+     flutter build apk --flavor uat --release
+
+     firebase appdistribution:distribute build/app/outputs/flutter-apk/app-uat-release.apk \
+       --app <FIREBASE_ANDROID_UAT_APP_ID> \
+       --groups "qa-team" \
+       --release-notes "UAT build for QA testing"
+     ```
+   - **iOS (Ad Hoc `.ipa`):**
+     ```bash
+     cd flutter_bloc   # หรือ cd flutter_riverpod
+
+     flutter build ipa --flavor uat --release --export-method ad-hoc
+
+     firebase appdistribution:distribute build/ios/ipa/<app_name>.ipa \
+       --app <FIREBASE_IOS_UAT_APP_ID> \
+       --groups "qa-team" \
+       --release-notes "UAT build for QA testing"
+     ```
+   > หรือสามารถลากไฟล์ `.apk` / `.ipa` อัปโหลดโดยตรงผ่านหน้าเว็บ **Firebase Console → App Distribution** ได้เช่นกัน
+
+---
+
+#### 14.2 Pre-Release Checklist สำหรับขึ้น Store (`prod` — สำคัญมากสำหรับ `freeRASP` & Crashlytics)
 1. **อัปเดตเวอร์ชัน** ใน `pubspec.yaml` เช่น `version: 1.0.1+2` *(ต้องเพิ่มตัวเลขหลัง `+` ทุกครั้งที่อัปโหลดขึ้น Store)*
 2. **ตรวจสอบ `.prod.env`** ให้ชี้ไปที่ Production API และรัน `dart run build_runner build --delete-conflicting-outputs`
 3. **ตรวจสอบ `freeRASP` (`TalsecConfig`) ใน `lib/app.dart`**:
@@ -444,6 +488,7 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 ---
 
 #### 14.2 Build & Release ขึ้น Google Play Store (Android)
+#### 14.3 Build & Release ขึ้น Google Play Store (Android)
 
 ##### ขั้นตอนที่ 1: สร้าง Upload Keystore (ทำครั้งเดียวและเก็บรักษาให้ดีที่สุด!)
 ```bash
@@ -501,6 +546,7 @@ firebase crashlytics:symbols:upload --app=<FIREBASE_ANDROID_APP_ID> build/symbol
 ---
 
 #### 14.3 Build & Release ขึ้น Apple App Store / TestFlight (iOS)
+#### 14.4 Build & Release ขึ้น Apple App Store / TestFlight (iOS)
 
 ##### ขั้นตอนที่ 1: เตรียม Apple Developer Portal & App Store Connect
 1. เข้า [Apple Developer Portal](https://developer.apple.com) → **Identifiers** → สร้าง App ID ให้ตรงกับ Prod Bundle ID (เปิด **Push Notifications** หากใช้งาน)
@@ -540,7 +586,43 @@ flutter build ipa --flavor prod --release \
 
 ---
 
-### 15. คำสั่งแก้ปัญหาที่พบบ่อย (Troubleshooting)
+### 15. CI/CD ด้วย Jenkins + Docker + SonarQube
+
+โปรเจกต์เตรียมชุดไฟล์ CI/CD ไว้พร้อมใช้งานครบชุด:
+- `ci/docker-compose.yml` — รัน **Jenkins** (`:8080`), **SonarQube** (`:9000`) และ **PostgreSQL**
+- `ci/Dockerfile.jenkins` — Jenkins Controller พร้อม Docker CLI และปลั๊กอินหลัก (`docker-workflow`, `sonar`, `credentials-binding`, `git`)
+- `ci/Dockerfile.flutter` — Flutter CI Agent (Ubuntu 22.04 + Java 17 + Android SDK 35 + Flutter SDK + `sonar-scanner` + `firebase-tools`)
+- `flutter_bloc/sonar-project.properties` & `flutter_riverpod/sonar-project.properties` — ตั้งค่าสแกน Dart/Flutter + `coverage/lcov.info` พร้อม exclude ไฟล์ generated (`*.g.dart`, `assets.gen.dart`, `firebase_options`)
+- `Jenkinsfile` — Declarative Pipeline รองรับเลือก `APP_DIR` (`both` / `flutter_bloc` / `flutter_riverpod`), `PLATFORM` (`android` / `ios` / `both`), และ `FLAVOR` (`dev` / `sit` / `uat` / `prod`)
+
+#### ขั้นตอนติดตั้งและใช้งาน CI/CD
+1. **เปิด Jenkins + SonarQube ด้วย Docker Compose:**
+   ```bash
+   cd ci
+   docker compose up -d --build
+   ```
+   *(บน Linux/WSL2 หาก SonarQube ไม่ขึ้น ให้รัน `sudo sysctl -w vm.max_map_count=262144` ก่อน)*
+2. **Build Flutter CI Agent Image (Linux / Android):**
+   ```bash
+   docker build -f ci/Dockerfile.flutter -t flutter-clean-arch-ci:latest .
+   ```
+3. **ตั้งค่า SonarQube (`http://localhost:9000`):**
+   - ติดตั้งปลั๊กอิน **`sonar-flutter`** (วาง JAR ใน volume `sonarqube_extensions/plugins/` แล้ว restart SonarQube)
+   - สร้าง **User Token** และตั้ง **Webhook** ชี้ไปที่ `http://cicd-jenkins:8080/sonarqube-webhook/`
+4. **ตั้งค่า Jenkins (`http://localhost:8080`):**
+   - ไปที่ *Manage Jenkins → System → SonarQube servers* เพิ่ม server ชื่อ **`SonarQube`** (`http://cicd-sonarqube:9000`) พร้อม Token
+   - เพิ่ม **Jenkins Credentials** สำหรับงาน build/distribute (ห้าม commit ลง Git):
+     - **ใช้ร่วมกัน:** `FIREBASE_SERVICE_ACCOUNT` (Secret file: Google Service Account JSON)
+     - **Android:** `FIREBASE_ANDROID_APP_ID_DEV` / `_SIT` / `_UAT` (Secret text), `ANDROID_KEYSTORE` (`upload-keystore.jks`), `ANDROID_KEY_PROPERTIES` (`key.properties`)
+     - **iOS:** `FIREBASE_IOS_APP_ID_DEV` / `_SIT` / `_UAT` (Secret text), `ASC_API_KEY_FILE` (`AuthKey_<KEY_ID>.p8`), `ASC_KEY_ID`, `ASC_ISSUER_ID` *(App Store Connect API Key เพื่ออัปโหลด TestFlight โดยไม่ติด 2FA)*
+   - สร้าง **Pipeline Job** ชี้ไปยัง `Jenkinsfile` ใน Git repo
+5. **การต่อ macOS Agent สำหรับ Build iOS (`PLATFORM = ios` หรือ `both`):**
+   - Docker บน Linux build iOS ไม่ได้ (ต้องใช้ Xcode บน macOS) ให้เพิ่ม Node เครื่อง Mac ใน *Manage Jenkins → Nodes* พร้อมติด label **`macos`** (ติดตั้ง Xcode, CocoaPods, Flutter SDK, `firebase-tools` และตั้งค่า Signing / Fastlane Match ไว้บนเครื่อง Mac)
+   - Pipeline จะรัน Test + SonarQube + Android บน Docker Linux Agent และส่ง stage **Build & Distribute (iOS)** ไปรันบน macOS Agent ให้อัตโนมัติ (Non-prod → Firebase App Distribution แบบ Ad Hoc, Prod → TestFlight ด้วย `xcrun altool`)
+
+---
+
+### 16. คำสั่งแก้ปัญหาที่พบบ่อย (Troubleshooting)
 
 - **ไฟล์ generated (`.g.dart`, `assets.gen.dart`) ไม่อัปเดต:**
   ```bash
@@ -585,7 +667,13 @@ flutter build ipa --flavor prod --release \
     - [14.1 Pre-Release Checklist (`freeRASP` & Crashlytics)](#141-pre-release-checklist-freerasp--crashlytics)
     - [14.2 Android Release to Google Play Console](#142-android-release-to-google-play-console)
     - [14.3 iOS Release to Apple App Store / TestFlight](#143-ios-release-to-apple-app-store--testflight)
-15. [Troubleshooting](#15-troubleshooting)
+14. [Build, QA Distribution & Store Release Guide (Firebase App Distribution, Google Play & App Store)](#14-build-qa-distribution--store-release-guide-firebase-app-distribution-google-play--app-store)
+    - [14.1 Non-Prod Testing via Firebase App Distribution (`dev` / `sit` / `uat`)](#141-non-prod-testing-via-firebase-app-distribution-dev--sit--uat)
+    - [14.2 Production Pre-Release Checklist (`freeRASP` & Crashlytics)](#142-production-pre-release-checklist-freerasp--crashlytics)
+    - [14.3 Android Release to Google Play Console](#143-android-release-to-google-play-console)
+    - [14.4 iOS Release to Apple App Store / TestFlight](#144-ios-release-to-apple-app-store--testflight)
+15. [CI/CD with Jenkins + Docker + SonarQube](#15-cicd-with-jenkins--docker--sonarqube)
+16. [Troubleshooting](#16-troubleshooting)
 
 ---
 
@@ -864,8 +952,46 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 ---
 
 ### 14. Build & Store Release Guide (Google Play & Apple App Store)
+### 14. Build, QA Distribution & Store Release Guide (Firebase App Distribution, Google Play & App Store)
 
 #### 14.1 Pre-Release Checklist (`freeRASP` & Crashlytics)
+#### 14.1 Non-Prod Testing via Firebase App Distribution (`dev` / `sit` / `uat`)
+
+All non-production environments (`dev`, `diffdev`, `sit`, `diffsit`, `uat`, `diffuat`) **should be distributed to QA / internal testers via Firebase App Distribution** rather than public stores:
+
+1. **Firebase Console Setup**:
+   - Enable **Release & Monitor → App Distribution** for each non-prod app (`dev`, `sit`, `uat` on both Android and iOS).
+   - Create tester groups (e.g., `qa-team`, `internal-testers`) and invite testers.
+   - **iOS Ad Hoc Requirement:** Use an **Ad Hoc** provisioning profile — collect testers' iPhone **UDIDs** via Firebase App Distribution invite emails, register them in Apple Developer Portal → Devices, and regenerate the Ad Hoc provisioning profile.
+2. **Build & Distribute via Firebase CLI**:
+   - **Android (`.apk`):** *(or `.aab` if Firebase is linked to Google Play Console)*
+     ```bash
+     cd flutter_bloc   # or cd flutter_riverpod
+
+     # Replace --flavor with dev / diffdev / sit / diffsit / uat / diffuat
+     flutter build apk --flavor uat --release
+
+     firebase appdistribution:distribute build/app/outputs/flutter-apk/app-uat-release.apk \
+       --app <FIREBASE_ANDROID_UAT_APP_ID> \
+       --groups "qa-team" \
+       --release-notes "UAT build for QA testing"
+     ```
+   - **iOS (Ad Hoc `.ipa`):**
+     ```bash
+     cd flutter_bloc   # or cd flutter_riverpod
+
+     flutter build ipa --flavor uat --release --export-method ad-hoc
+
+     firebase appdistribution:distribute build/ios/ipa/<app_name>.ipa \
+       --app <FIREBASE_IOS_UAT_APP_ID> \
+       --groups "qa-team" \
+       --release-notes "UAT build for QA testing"
+     ```
+   > You can also drag-and-drop `.apk` / `.ipa` files directly in **Firebase Console → App Distribution**.
+
+---
+
+#### 14.2 Production Pre-Release Checklist (`freeRASP` & Crashlytics)
 1. Bump `version: x.y.z+buildNumber` in `pubspec.yaml` *(increment the build number after `+` for every store upload)*.
 2. Verify `.prod.env` and regenerate `env.g.dart` via `dart run build_runner build --delete-conflicting-outputs`.
 3. Configure **`TalsecConfig` (`freeRASP`)** in `lib/app.dart`: set `androidConfig` (`packageName`, Base64 SHA-256 `signingCertHashes`, `supportedStores`), `iosConfig` (`bundleIds`, `teamId`), and `watcherMail`.
@@ -875,6 +1001,7 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 ---
 
 #### 14.2 Android Release to Google Play Console
+#### 14.3 Android Release to Google Play Console
 
 1. **Generate Upload Keystore** *(keep `.jks` and `key.properties` out of Git!)*:
    ```bash
@@ -912,6 +1039,7 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 ---
 
 #### 14.3 iOS Release to Apple App Store / TestFlight
+#### 14.4 iOS Release to Apple App Store / TestFlight
 
 1. **Apple Developer Portal & App Store Connect**: Register the prod App ID (with Push Notifications enabled) and create the app record in [App Store Connect](https://appstoreconnect.apple.com).
 2. **Configure Xcode (`ios/Runner.xcworkspace`)**:
@@ -932,7 +1060,43 @@ flutter test -d flutter-tester integration_test/users_flow_test.dart
 
 ---
 
-### 15. Troubleshooting
+### 15. CI/CD with Jenkins + Docker + SonarQube
+
+Ready-to-use CI/CD files are included at the repo root and under `ci/`:
+- `ci/docker-compose.yml` — Runs **Jenkins** (`:8080`), **SonarQube** (`:9000`), and **PostgreSQL**
+- `ci/Dockerfile.jenkins` — Jenkins Controller with Docker CLI & pre-installed plugins (`docker-workflow`, `sonar`, `credentials-binding`, `git`)
+- `ci/Dockerfile.flutter` — Reproducible Flutter CI Agent (Ubuntu 22.04 + Java 17 + Android SDK 35 + Flutter SDK + `sonar-scanner` + `firebase-tools`)
+- `flutter_bloc/sonar-project.properties` & `flutter_riverpod/sonar-project.properties` — Dart/Flutter analysis + `coverage/lcov.info` with generated files excluded
+- `Jenkinsfile` — Parameterized Declarative Pipeline (`APP_DIR`: `both` / `flutter_bloc` / `flutter_riverpod`, `PLATFORM`: `android` / `ios` / `both`, `FLAVOR`: `dev` / `sit` / `uat` / `prod`)
+
+#### Quick Setup
+1. **Start Jenkins + SonarQube:**
+   ```bash
+   cd ci
+   docker compose up -d --build
+   ```
+   *(On Linux/WSL2, ensure `sudo sysctl -w vm.max_map_count=262144` is set for SonarQube.)*
+2. **Build the Flutter CI Agent Image (Linux / Android):**
+   ```bash
+   docker build -f ci/Dockerfile.flutter -t flutter-clean-arch-ci:latest .
+   ```
+3. **Configure SonarQube (`http://localhost:9000`):**
+   - Install the **`sonar-flutter`** plugin JAR into `sonarqube_extensions/plugins/` and restart SonarQube.
+   - Generate a **User Token** and add a **Webhook** pointing to `http://cicd-jenkins:8080/sonarqube-webhook/`.
+4. **Configure Jenkins (`http://localhost:8080`):**
+   - Add a SonarQube server named **`SonarQube`** (`http://cicd-sonarqube:9000`) under *Manage Jenkins → System*.
+   - Add Jenkins Credentials:
+     - **Shared:** `FIREBASE_SERVICE_ACCOUNT`
+     - **Android:** `FIREBASE_ANDROID_APP_ID_{DEV,SIT,UAT}`, `ANDROID_KEYSTORE`, `ANDROID_KEY_PROPERTIES`
+     - **iOS:** `FIREBASE_IOS_APP_ID_{DEV,SIT,UAT}`, `ASC_API_KEY_FILE` (`.p8`), `ASC_KEY_ID`, `ASC_ISSUER_ID` *(App Store Connect API Key for 2FA-free TestFlight uploads)*
+   - Create a Pipeline Job pointing to `Jenkinsfile`.
+5. **Attach a macOS Agent for iOS (`PLATFORM = ios` or `both`):**
+   - Because Linux Docker cannot run Xcode, attach a Mac node under *Manage Jenkins → Nodes* with label **`macos`** (Xcode, CocoaPods, Flutter SDK, `firebase-tools`, and signing/Fastlane Match configured).
+   - The pipeline automatically runs Tests + SonarQube + Android inside the Linux Docker container, then dispatches **Build & Distribute (iOS)** to the `macos` agent (non-prod Ad Hoc `.ipa` → Firebase App Distribution; prod `.ipa` with `--obfuscate` → TestFlight via `xcrun altool`).
+
+---
+
+### 16. Troubleshooting
 
 - **Stale generated files (`.g.dart` / `assets.gen.dart`)**:
   ```bash
